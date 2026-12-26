@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Glycémie">
+<meta name="theme-color" content="#0b1020">
+<title>Glycémie — Suivi temps réel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Cpath d='M8 36h10l6-16 8 28 7-20 5 8h12' stroke='%233ddc84' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0b1020; --card:#141a30; --card2:#1a2140; --line:#26305a;
+    --txt:#e8ecff; --muted:#8b93b8; --accent:#4da3ff; --green:#3ddc84;
+    --red:#ff5d6c; --orange:#ffb454; --yellow:#ffe066;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  body{padding:max(10px, env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom));}
+  header{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;}
+  header h1{font-size:17px; margin:0; font-weight:600;}
+  .status{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);}
+  .dot{width:9px; height:9px; border-radius:50%; background:#666;}
+  .dot.ok{background:var(--green); box-shadow:0 0 8px var(--green);}
+  .dot.warn{background:var(--orange);}
+  .dot.err{background:var(--red);}
+  .iconbtn{background:var(--card); border:1px solid var(--line); color:var(--txt);
+    border-radius:10px; padding:8px 12px; font-size:15px; cursor:pointer;}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:14px; margin-bottom:12px;}
+  .current{display:flex; align-items:center; gap:16px;}
+  .bigval{font-size:64px; font-weight:700; line-height:1; letter-spacing:-2px;}
+  .bigval .unit{font-size:18px; font-weight:500; color:var(--muted); letter-spacing:0;}
+  .val-ok{color:var(--green);} .val-low{color:var(--red);} .val-high{color:var(--orange);}
+  .curmeta{font-size:13px; color:var(--muted); line-height:1.7;}
+  .curmeta b{color:var(--txt); font-weight:600;}
+  .trend{font-size:30px;}
+
+  .banner{display:none; border-radius:12px; padding:10px 14px; margin-bottom:12px;
+    font-weight:600; font-size:14px;}
+  .banner.show{display:block;}
+  .banner.hypo{background:#3a1220; color:var(--red); border:1px solid var(--red);}
+  .banner.hyper{background:#3a2a10; color:var(--orange); border:1px solid var(--orange);}
+
+  .ranges{display:flex; gap:6px; margin-bottom:10px;}
+  .ranges button{flex:1; background:var(--card2); border:1px solid var(--line); color:var(--muted);
+    border-radius:9px; padding:7px 0; font-size:13px; cursor:pointer;}
+  .ranges button.on{background:var(--accent); color:#04122b; border-color:var(--accent); font-weight:600;}
+  #chartwrap{position:relative;}
+  #chart{width:100%; height:260px; display:block; touch-action:none; cursor:crosshair;}
+  #tooltip{position:absolute; pointer-events:none; display:none; background:#04081aee;
+    border:1px solid var(--accent); border-radius:9px; padding:6px 9px; font-size:12px;
+    line-height:1.5; white-space:nowrap; z-index:5;}
+  .hint{font-size:11px; color:var(--muted); margin-top:6px; text-align:center;}
+
+  .stats{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px;}
+  .stat{background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:10px 12px;}
+  .stat .k{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px;}
+  .stat .v{font-size:20px; font-weight:700; margin-top:3px;}
+  .stat .s{font-size:11px; color:var(--muted); margin-top:2px;}
+  .bar{height:8px; border-radius:4px; overflow:hidden; display:flex; margin-top:6px; background:#0a0e1e;}
+  .bar i{display:block; height:100%;}
+  .sec-title{font-size:14px; font-weight:600; margin:14px 0 8px; color:var(--muted);}
+
+  /* Settings */
+  #settings{position:fixed; inset:0; background:#04081acc; display:none; z-index:50;
+    align-items:flex-start; justify-content:center; padding:20px 12px; overflow:auto;}
+  #settings.show{display:flex;}
+  .panel{background:var(--card); border:1px solid var(--line); border-radius:16px;
+    width:100%; max-width:460px; padding:18px;}
+  .panel h2{margin:0 0 14px; font-size:17px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block; font-size:12px; color:var(--muted); margin-bottom:4px;}
+  .field input,.field select{width:100%; background:var(--card2); border:1px solid var(--line);
+    color:var(--txt); border-radius:9px; padding:10px; font-size:15px;}
+  .row2{display:flex; gap:10px;} .row2 .field{flex:1;}
+  .btn{width:100%; padding:12px; border-radius:11px; border:none; font-size:15px;
+    font-weight:600; cursor:pointer; margin-top:6px;}
+  .btn.primary{background:var(--accent); color:#04122b;}
+  .btn.ghost{background:var(--card2); color:var(--txt); border:1px solid var(--line);}
+  .btn.danger{background:#3a1220; color:var(--red); border:1px solid var(--red);}
+  .note{font-size:11px; color:var(--muted); line-height:1.6; margin-top:10px;}
+  #blestatus{font-size:12px; color:var(--muted); margin-top:6px; min-height:16px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🩸 Glycémie</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="srclabel">démo</span>
+    <button class="iconbtn" id="btnSettings" title="Réglages">⚙︎</button></div>
+</header>
+
+<div class="banner hypo" id="bannerHypo">⚠️ HYPOGLYCMIE — valeur basse, resucrez-vous et vérifiez avec un lecteur.</div>
+<div class="banner hyper" id="bannerHyper">⚠️ HYPERGLYCMIE — valeur haute, vérifiez votre glycémie capillaire.</div>
+
+<div class="card">
+  <div class="current">
+    <div class="bigval" id="bigval">--<span class="unit" id="unitlbl"></span></div>
+    <div class="trend" id="trend"></div>
+    <div class="curmeta">
+      <div><b id="lasttime">—</b> <span id="ago"></span></div>
+      <div>Δ 15 min : <b id="d15">—</b></div>
+      <div>Jour : min <b id="dmin">—</b> · max <b id="dmax">—</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="ranges" id="ranges">
+    <button data-h="3">3 h</button>
+    <button data-h="6" class="on">6 h</button>
+    <button data-h="12">12 h</button>
+    <button data-h="24">24 h</button>
+  </div>
+  <div id="chartwrap">
+    <canvas id="chart"></canvas>
+    <div id="tooltip"></div>
+  </div>
+  <div class="hint">Touchez le graphique pour lire la valeur à une heure précise</div>
+</div>
+
+<div class="sec-title" id="statTitle">Statistiques (6 h)</div>
+<div class="stats" id="stats"></div>
+
+<div id="settings">
+  <div class="panel">
+    <h2>Réglages</h2>
+    <div class="field">
+      <label>Source de données</label>
+      <select id="setSource">
+        <option value="demo">Démo (données simulées)</option>
+        <option value="nightscout">Nightscout (capteur en direct)</option>
+        <option value="ble">Bluetooth direct (profil Glucose GATT)</option>
+      </select>
+    </div>
+    <div id="nsFields">
+      <div class="field"><label>URL Nightscout (ex. https://monsite.herokuapp.com)</label>
+        <input id="setNsUrl" type="url" placeholder="https://..."></div>
+      <div class="field"><label>Token (optionnel, SHA ou token d'accès)</label>
+        <input id="setNsToken" type="password" placeholder="token"></div>
+    </div>
+    <div id="bleFields" style="display:none">
+      <button class="btn ghost" id="btnBle">📡 Connecter le capteur Bluetooth</button>
+      <div id="blestatus"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Unité d'affichage</label>
+        <select id="setUnit"><option value="mgdl">mg/dL</option><option value="mmol">mmol/L</option></select></div>
+      <div class="field"><label>Fenêtre graphique (h)</label>
+        <select id="setHours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Seuil bas (mg/dL)</label><input id="setLow" type="number" value="70"></div>
+      <div class="field"><label>Seuil haut (mg/dL)</label><input id="setHigh" type="number" value="180"></div>
+    </div>
+    <div class="field"><label>Sauvegarde locale (l'aperçu « Fichiers » de l'iPhone ne mémorise rien : exportez après usage, réimportez à la réouverture)</label>
+      <button class="btn ghost" id="btnExport">⬆️ Exporter données + réglages</button>
+      <button class="btn ghost" id="btnCopyExport" style="display:none;margin-top:6px">Copier la sauvegarde</button>
+      <textarea id="exportArea" readonly style="display:none;width:100%;height:90px;margin-top:6px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:9px;font-size:11px;padding:8px"></textarea>
+      <button class="btn ghost" id="btnImport" style="margin-top:6px">⬇️ Importer une sauvegarde (.json)</button>
+      <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+    </div>
+    <button class="btn primary" id="btnSave">Enregistrer</button>
+    <button class="btn ghost" id="btnClose">Fermer</button>
+    <button class="btn danger" id="btnClear">Effacer toutes les données locales</button>
+    <div class="note">
+      <b>Usage local sur iPhone (recommandé) :</b> le fichier est autonome — aucune
+      connexion ni serveur nécessaires pour le mode démo. Ouvrez-le depuis
+      <b>Fichiers</b> (ou l'aperçu Safari). L'aperçu ne mémorise pas les réglages ni
+      l'historique entre deux ouvertures : utilisez <b>Exporter</b> en fin de session
+      et <b>Importer</b> à la suivante (la sauvegarde reste dans vos Fichiers).
+      <br><b>Données réelles du capteur :</b> source <b>Nightscout</b> (URL + token) —
+      la page interroge votre site Nightscout en direct (Dexcom via Dexcom Share,
+      Libre via Diabox/xDrip+). Le mode <b>Bluetooth</b> direct ne fonctionne pas sur
+      iOS (Apple l'interdit aux pages web) : il est prévu pour Android/Chrome.
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/*__CORE_START__*/
+const CORE = (() => {
+  const MGDL_PER_MMOL = 18.016;
+  const MIN = 60000;
+
+  function toDisplay(mgdl, unit) {
+    if (unit === 'mmol') return Math.round((mgdl / MGDL_PER_MMOL) * 10) / 10;
+    return Math.round(mgdl);
+  }
+  function displayUnit(unit) { return unit === 'mmol' ? 'mmol/L' : 'mg/dL'; }
+
+  function mean(a) { return a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN; }
+  function median(a) {
+    if (!a.length) return NaN;
+    const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  function stdev(a) {
+    if (a.length < 2) return 0;
+    const m = mean(a);
+    return Math.sqrt(a.reduce((s, v) => s + (v - m) * (v - m), 0) / a.length);
+  }
+  function gmi(meanMgdl) { return 3.31 + 0.02392 * meanMgdl; }
+
+  // Statistiques sur une fenêtre glissante, pondérées par le temps entre mesures.
+  function computeStats(entries, nowMs, windowMs, th) {
+    const pts = entries
+      .filter(e => e.mgdl > 0 && e.t <= nowMs && e.t >= nowMs - windowMs)
+      .sort((a, b) => a.t - b.t);
+    if (!pts.length) return null;
+    const vals = pts.map(p => p.mgdl);
+    const low = th.low, high = th.high;
+    // zones pondérées par le temps (valeur = moyenne des 2 points encadrants)
+    let total = 0, inR = 0, above = 0, below = 0, below54 = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dt = pts[i].t - pts[i - 1].t;
+      if (dt <= 0 || dt > 30 * MIN) continue; // trou de données trop long
+      const v = (pts[i].mgdl + pts[i - 1].mgdl) / 2;
+      total += dt;
+      if (v < 54) below54 += dt;
+      if (v < low) below += dt;
+      else if (v > high) above += dt;
+      else inR += dt;
+    }
+    if (!total) { // une seule mesure
+      const v = vals[0]; total = 1;
+      if (v < low) below = 1; else if (v > high) above = 1; else inR = 1;
+    }
+    const pct = ms => total ? (ms / total) * 100 : 0;
+    let hypoEp = 0, hyperEp = 0, prev = null;
+    for (const p of pts) {
+      if (prev !== null) {
+        if (prev >= low && p.mgdl < low) hypoEp++;
+        if (prev <= high && p.mgdl > high) hyperEp++;
+      }
+      prev = p.mgdl;
+    }
+    return {
+      count: pts.length, first: pts[0].t, last: pts[pts.length - 1].t,
+      mean: mean(vals), median: median(vals), sd: stdev(vals),
+      cv: mean(vals) ? stdev(vals) / mean(vals) * 100 : NaN,
+      gmi: gmi(mean(vals)),
+      min: Math.min(...vals), max: Math.max(...vals),
+      tirPct: pct(inR), tarPct: pct(above), tbrPct: pct(below), tbr54Pct: pct(below54),
+      hypoEpisodes: hypoEp, hyperEpisodes: hyperEp,
+    };
+  }
+
+  // Pente (mg/dL par minute) par régression linéaire sur la fenêtre.
+  function slope(entries, endMs, windowMs) {
+    const pts = entries
+      .filter(e => e.mgdl > 0 && e.t <= endMs && e.t >= endMs - windowMs)
+      .sort((a, b) => a.t - b.t);
+    const n = pts.length;
+    if (n < 2) return 0;
+    const t0 = pts[0].t;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (const p of pts) {
+      const x = (p.t - t0) / MIN, y = p.mgdl;
+      sx += x; sy += y; sxx += x * x; sxy += x * y;
+    }
+    const d = n * sxx - sx * sx;
+    if (d === 0) return 0;
+    return (n * sxy - sx * sy) / d; // mg/dL/min
+  }
+
+  function trendArrow(mgdlPerMin) {
+    if (mgdlPerMin >= 2) return '↑↑';
+    if (mgdlPerMin >= 0.5) return '↑';
+    if (mgdlPerMin > -0.5) return '→';
+    if (mgdlPerMin > -2) return '↓';
+    return '↓↓';
+  }
+
+  function findNearest(entries, tMs) {
+    let best = null, bd = Infinity;
+    for (const e of entries) {
+      const d = Math.abs(e.t - tMs);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // Mesure GATT « Glucose Measurement » (0x2A18) -> {t, mgdl, seq}
+  function parseGlucoseMeasurement(dv) {
+    if (dv.byteLength < 10) return null;
+    const flags = dv.getUint8(0);
+    let i = 1;
+    const seq = dv.getUint16(i, true); i += 2;
+    const year = dv.getUint16(i, true), month = dv.getUint8(i + 2),
+          day = dv.getUint8(i + 3), h = dv.getUint8(i + 4),
+          mi = dv.getUint8(i + 5), s = dv.getUint8(i + 6);
+    i += 7;
+    let t = Date.UTC(year, month - 1, day, h, mi, s);
+    if (flags & 0x08) { t += dv.getUint16(i, true) * 60000; i += 2; } // time offset
+    let mgdl = null;
+    if (flags & 0x04) { // concentration présente
+      const c = dv.getUint16(i, true); i += 2;
+      mgdl = (flags & 0x01) ? (c / 10) * MGDL_PER_MMOL : c; // bit0: 1=mol/L(x0.1), 0=kg/L(=mg/dL)
+    }
+    if (mgdl === null || !(mgdl > 0) || mgdl > 1000) return null;
+    return { t, mgdl, seq };
+  }
+
+  // Série de démonstration : LCG déterministe, pics repas, bruit, dérive.
+  function demoSeries(n, endMs, seed) {
+    let s = seed >>> 0;
+    const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0, s / 4294967296);
+    const out = [];
+    let v = 110;
+    const start = endMs - (n - 1) * 5 * MIN;
+    for (let i = 0; i < n; i++) {
+      const t = start + i * 5 * MIN;
+      const d = new Date(t), hh = d.getUTCHours() + d.getUTCMinutes() / 60;
+      const circadian = 12 * Math.sin((hh - 4) / 24 * 2 * Math.PI);
+      let meal = 0;
+      for (const m of [7.5, 12.5, 19]) {
+        const dt = hh - m;
+        if (dt > 0 && dt < 2.5) meal += 65 * Math.exp(-Math.pow((dt - 0.9) / 0.55, 2));
+      }
+      v += (110 + circadian + meal - v) * 0.12 + (rnd() - 0.5) * 9;
+      v = Math.max(58, Math.min(310, v));
+      out.push({ t, mgdl: Math.round(v), dir: '' });
+    }
+    return out;
+  }
+
+  return {
+    MGDL_PER_MMOL, MIN, toDisplay, displayUnit, mean, median, stdev, gmi,
+    computeStats, slope, trendArrow, findNearest, parseGlucoseMeasurement, demoSeries,
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = CORE;
+/*__CORE_END__*/
+
+/* ============================ APPLICATION ============================ */
+const $ = id => document.getElementById(id);
+const MIN = CORE.MIN;
+
+const DEFAULTS = {
+  source: 'demo', nsUrl: '', nsToken: '', unit: 'mgdl',
+  low: 70, high: 180, hours: 6,
+};
+let settings = Object.assign({}, DEFAULTS, load('glyco.settings', {}));
+let entries = load('glyco.entries', []);
+let chartHours = settings.hours || 6;
+let hover = null, pollTimer = null, bleServer = null, bleChar = null;
+
+function load(k, dflt) {
+  try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : dflt; }
+  catch (e) { return dflt; }
+}
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function saveSettings() {
+  settings = {
+    source: $('setSource').value, nsUrl: $('setNsUrl').value.trim(),
+    nsToken: $('setNsToken').value.trim(), unit: $('setUnit').value,
+    low: +$('setLow').value || 70, high: +$('setHigh').value || 180,
+    hours: +$('setHours').value || 6,
+  };
+  save('glyco.settings', settings);
+  chartHours = settings.hours;
+  startSource();
+  render();
+}
+
+/* ---------------- sources de données ---------------- */
+function addEntries(list) {
+  const seen = new Set(entries.map(e => e.t));
+  let added = 0;
+  for (const e of list) {
+    if (e && e.mgdl > 0 && e.t > 0 && !seen.has(e.t)) { entries.push(e); seen.add(e.t); added++; }
+  }
+  entries.sort((a, b) => a.t - b.t);
+  const cutoff = Date.now() - 8 * 24 * 24 * 3600 * 1000 / 24; // garde ~8 jours
+  entries = entries.filter(e => e.t >= Date.now() - 8 * 24 * 3600 * 1000);
+  if (added) save('glyco.entries', entries);
+  return added;
+}
+
+function startSource() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  if (bleChar) { try { bleChar.stopNotifications(); } catch (e) {} bleChar = null; }
+  const s = settings.source;
+  $('srclabel').textContent = s === 'demo' ? 'démo' : s === 'nightscout' ? 'nightscout' : 'bluetooth';
+  if (s === 'demo') {
+    if (!entries.length) addEntries(CORE.demoSeries(288, Date.now(), 42));
+    pollTimer = setInterval(demoTick, 60000);
+    demoTick();
+    setStatus('ok');
+  } else if (s === 'nightscout') {
+    pollNightscout();
+    pollTimer = setInterval(pollNightscout, 60000);
+  } else if (s === 'ble') {
+    setStatus('warn', 'non connecté — bouton ⚙︎');
+  }
+}
+
+function demoTick() {
+  const last = entries[entries.length - 1];
+  const now = Date.now();
+  if (!last || now - last.t >= 4.5 * MIN) {
+    const series = CORE.demoSeries(2, now, (last ? last.t : now) >>> 1);
+    const nxt = series[1];
+    addEntries([{ t: last ? last.t + 5 * MIN : now, mgdl: nxt.mgdl, dir: '' }]);
+  }
+  render();
+}
+
+async function pollNightscout() {
+  if (!settings.nsUrl) { setStatus('err', 'URL Nightscout manquante'); return; }
+  try {
+    const base = settings.nsUrl.replace(/\/+$/, '');
+    const u = new URL(base + '/api/v1/sgv.json');
+    u.searchParams.set('count', '400');
+    if (settings.nsToken) u.searchParams.set('token', settings.nsToken);
+    const res = await fetch(u.toString(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const list = data
+      .filter(e => e.sgv > 0)
+      .map(e => ({ t: e.date || e.sysTime, mgdl: e.sgv, dir: e.direction || '' }));
+    const n = addEntries(list);
+    setStatus('ok', n ? '+' + n + ' mesures' : '');
+    render();
+  } catch (err) {
+    setStatus('err', 'erreur : ' + err.message);
+  }
+}
+
+/* ---------------- Bluetooth (profil Glucose GATT standard) ---------------- */
+async function connectBle() {
+  const st = $('blestatus');
+  try {
+    if (!navigator.bluetooth) throw new Error('Web Bluetooth indisponible sur ce navigateur (iOS/Safari non supporté).');
+    st.textContent = 'Recherche du capteur…';
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: ['glucose'] }], optionalServices: ['battery_service'],
+    });
+    st.textContent = 'Connexion à ' + (device.name || 'capteur') + '…';
+    bleServer = await device.gatt.connect();
+    const svc = await bleServer.getPrimaryService('glucose');
+    bleChar = await svc.getCharacteristic('glucose_measurement');
+    await bleChar.startNotifications();
+    bleChar.addEventListener('characteristicvaluechanged', ev => {
+      const m = CORE.parseGlucoseMeasurement(ev.target.value);
+      if (m) { addEntries([{ t: m.t, mgdl: m.mgdl, dir: '' }]); setStatus('ok'); render(); }
+    });
+    // Lecture des mesures stockées du capteur (Record Access Control Point)
+    try {
+      const racp = await svc.getCharacteristic('glucose_record_access_control_point');
+      await racp.startNotifications();
+      racp.addEventListener('characteristicvaluechanged', ev => {
+        const dv = ev.target.value;
+        if (dv.getUint8(0) === 6 && dv.getUint8(1) === 1) { // réponse -> fin de rapport
+          const m = CORE.parseGlucoseMeasurement; // (rapport déjà traité ci-dessous)
+        }
+      });
+      const w = new DataView(new ArrayBuffer(4));
+      w.setUint8(0, 1); // Op Code: Report Stored Records
+      w.setUint8(1, 1); // Operator: All records
+      await racp.writeValue(w);
+    } catch (e) { /* RACP optionnel */ }
+    device.addEventListener('gattserverdisconnected', () => {
+      bleChar = null; setStatus('warn', 'capteur déconnecté');
+    });
+    st.textContent = 'Connecté ✓ — en attente de mesures…';
+    setStatus('ok');
+  } catch (err) {
+    st.textContent = 'Échec : ' + err.message;
+    setStatus('err', 'bluetooth : échec');
+  }
+}
+
+function setStatus(cls, msg) {
+  const d = $('dot');
+  d.className = 'dot ' + (cls || '');
+  if (msg) $('srclabel').textContent = ($('srclabel').dataset.base || $('srclabel').textContent) + ' · ' + msg;
+}
+
+/* ---------------- rendu ---------------- */
+function fmt(t) {
+  const d = new Date(t);
+  return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+}
+function disp(mgdl) { return CORE.toDisplay(mgdl, settings.unit); }
+function unitLbl() { return CORE.displayUnit(settings.unit); }
+function cls(mgdl) {
+  return mgdl < settings.low ? 'val-low' : mgdl > settings.high ? 'val-high' : 'val-ok';
+}
+
+function render() {
+  const now = Date.now();
+  const last = entries[entries.length - 1];
+  // valeur courante
+  if (last) {
+    const v = $('bigval');
+    v.innerHTML = disp(last.mgdl) + '<span class="unit"> ' + unitLbl() + '</span>';
+    v.className = 'bigval ' + cls(last.mgdl);
+    const sl = CORE.slope(entries, last.t, 15 * MIN);
+    $('trend').textContent = CORE.trendArrow(sl);
+    $('trend').style.color = sl > 0.5 ? 'var(--green)' : sl < -0.5 ? 'var(--red)' : 'var(--muted)';
+    $('lasttime').textContent = fmt(last.t);
+    const ago = Math.round((now - last.t) / MIN);
+    $('ago').textContent = ago <= 0 ? 'maintenant' : 'il y a ' + ago + ' min';
+    const prev15 = CORE.findNearest(entries.filter(e => e.t <= last.t - 14 * MIN && e.t >= last.t - 20 * MIN), last.t - 15 * MIN);
+    $('d15').textContent = prev15 ? ((last.mgdl - prev15.mgdl > 0 ? '+' : '') + disp(last.mgdl - prev15.mgdl) + ' ' + unitLbl()) : '—';
+    const day = entries.filter(e => e.t >= new Date().setHours(0, 0, 0, 0));
+    if (day.length) {
+      $('dmin').textContent = disp(Math.min(...day.map(e => e.mgdl)));
+      $('dmax').textContent = disp(Math.max(...day.map(e => e.mgdl)));
+    }
+    $('bannerHypo').className = 'banner hypo' + (last.mgdl < settings.low ? ' show' : '');
+    $('bannerHyper').className = 'banner hyper' + (last.mgdl > settings.high ? ' show' : '');
+  }
+  // stats
+  const win = chartHours * 3600 * 1000;
+  const st = CORE.computeStats(entries, now, win, settings);
+  $('statTitle').textContent = 'Statistiques (' + chartHours + ' h)';
+  $('stats').innerHTML = st ? statsHtml(st) : '<div class="stat"><div class="k">Aucune donnée sur la fenêtre</div></div>';
+  chart.draw();
+}
+
+function pctBar(st) {
+  const g = st.tirPct, o = st.tarPct, r = st.tbrPct;
+  return '<div class="bar">' +
+    '<i style="width:' + r + '%;background:var(--red)"></i>' +
+    '<i style="width:' + g + '%;background:var(--green)"></i>' +
+    '<i style="width:' + o + '%;background:var(--orange)"></i></div>';
+}
+
+function statsHtml(st) {
+  const u = unitLbl();
+  const f = x => isFinite(x) ? x.toFixed(1) : '—';
+  const delta = (h) => {
+    const last = entries[entries.length - 1];
+    if (!last) return '—';
+    const ref = CORE.findNearest(entries.filter(e => e.t <= last.t - (h * 60 - 8) * MIN), last.t - h * 60 * MIN);
+    if (!ref) return '—';
+    const d = last.mgdl - ref.mgdl;
+    return (d > 0 ? '+' : '') + disp(d) + ' ' + u;
+  };
+  const sl = CORE.slope(entries, Date.now(), 15 * MIN);
+  return [
+    ['Moyenne', disp(st.mean) + ' <small style="font-size:12px">' + u + '</small>', 'médiane ' + disp(st.median)],
+    ['HbA1c estimée (GMI)', f(st.gmi) + ' %', 'à partir de la moyenne'],
+    ['Coefficient de variation', f(st.cv) + ' %', 'cible < 36 %'],
+    ['Écart-type', disp(st.sd) + ' ' + u, 'dispersion des valeurs'],
+    ['Temps dans la cible', Math.round(st.tirPct) + ' %', settings.low + '–' + settings.high + ' mg/dL', pctBar(st)],
+    ['Temps au-dessus', Math.round(st.tarPct) + ' %', '> ' + settings.high + ' mg/dL'],
+    ['Temps en dessous', Math.round(st.tbrPct) + ' %', '< ' + settings.low + ' mg/dL'],
+    ['Hypo sévère (<54)', Math.round(st.tbr54Pct) + ' %', 'cible 0 %'],
+    ['Min / Max', disp(st.min) + ' / ' + disp(st.max), u],
+    ['Mesures reçues', st.count, 'sur ' + chartHours + ' h'],
+    ['Tendance', CORE.trendArrow(sl) + ' ' + f(sl) + ' <small style="font-size:11px">mg/dL/min</small>', '15 dernières min'],
+    ['Δ 1 h', delta(1), 'vs il y a 1 h'],
+    ['Δ 3 h', delta(3), 'vs il y a 3 h'],
+    ['Δ 6 h', delta(6), 'vs il y a 6 h'],
+    ['Épisodes hypo', st.hypoEpisodes, 'passages sous ' + settings.low],
+    ['Épisodes hyper', st.hyperEpisodes, 'passages au-dessus de ' + settings.high],
+  ].map(c => '<div class="stat"><div class="k">' + c[0] + '</div><div class="v">' + c[1] +
+    '</div><div class="s">' + (c[2] || '') + '</div>' + (c[3] || '') + '</div>').join('');
+}
+
+/* ---------------- graphique ---------------- */
+const chart = {
+  canvas: $('chart'), ctx: null,
+  pad: { l: 46, r: 14, t: 12, b: 26 },
+  init() {
+    this.ctx = this.canvas.getContext('2d');
+    const ro = new ResizeObserver(() => this.draw());
+    ro.observe(this.canvas.parentElement);
+    this.canvas.addEventListener('pointerdown', e => this.pick(e));
+    this.canvas.addEventListener('pointermove', e => { if (e.pressure > 0 || e.pointerType === 'mouse') this.pick(e); });
+    this.canvas.addEventListener('pointerleave', () => { hover = null; $('tooltip').style.display = 'none'; this.draw(); });
+  },
+  x2px(t, w, t0, t1) { return this.pad.l + (t - t0) / (t1 - t0) * (w - this.pad.l - this.pad.r); },
+  draw() {
+    const c = this.canvas, ctx = this.ctx;
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
+    c.width = w * dpr; c.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const now = Date.now(), t1 = now, t0 = now - chartHours * 3600 * 1000;
+    const pts = entries.filter(e => e.t >= t0 && e.t <= t1);
+    const p = this.pad;
+    let hi = 200;
+    for (const e of pts) if (e.mgdl > hi) hi = e.mgdl * 1.08;
+    hi = Math.ceil(hi / 40) * 40;
+    const lo = 40;
+    const y2px = v => h - p.b - (v - lo) / (hi - lo) * (h - p.t - p.b);
+    this._geom = { t0, t1, lo, hi, y2px, w, h };
+
+    // bandes de zone
+    const band = (v1, v2, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(p.l, y2px(Math.min(v2, hi)), w - p.r - p.l, Math.abs(y2px(v1) - y2px(Math.min(v2, hi))));
+    };
+    band(lo, settings.low, '#ff5d6c14');
+    band(settings.low, settings.high, '#3ddc8412');
+    band(settings.high, hi, '#ffb45414');
+
+    // grille + axes
+    ctx.font = '11px -apple-system,sans-serif';
+    ctx.fillStyle = '#8b93b8'; ctx.strokeStyle = '#26305a'; ctx.lineWidth = 1;
+    const stepY = hi > 300 ? 80 : 40;
+    for (let v = lo; v <= hi; v += stepY) {
+      const y = y2px(v);
+      ctx.beginPath(); ctx.moveTo(p.l, y); ctx.lineTo(w - p.r, y); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.fillText(disp(v), p.l - 6, y + 4);
+    }
+    const stepX = chartHours <= 3 ? 30 * MIN : chartHours <= 6 ? 60 * MIN : 2 * 60 * MIN;
+    for (let t = Math.ceil(t0 / stepX) * stepX; t <= t1; t += stepX) {
+      const x = this.x2px(t, w, t0, t1);
+      ctx.beginPath(); ctx.moveTo(x, p.t); ctx.lineTo(x, h - p.b); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.fillText(fmt(t), x, h - 8);
+    }
+    // seuils
+    ctx.setLineDash([4, 4]);
+    for (const v of [settings.low, settings.high]) {
+      ctx.strokeStyle = v === settings.low ? '#ff5d6c88' : '#ffb45488';
+      const y = y2px(v);
+      ctx.beginPath(); ctx.moveTo(p.l, y); ctx.lineTo(w - p.r, y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // courbe
+    if (pts.length > 1) {
+      ctx.strokeStyle = '#4da3ff'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((e, i) => {
+        const x = this.x2px(e.t, w, t0, t1), y = y2px(Math.max(lo, e.mgdl));
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+      ctx.fillStyle = '#4da3ff';
+      for (const e of pts) {
+        if (e.mgdl < settings.low) ctx.fillStyle = '#ff5d6c';
+        else if (e.mgdl > settings.high) ctx.fillStyle = '#ffb454';
+        else ctx.fillStyle = '#3ddc84';
+        const x = this.x2px(e.t, w, t0, t1);
+        if (x > w - p.r) continue;
+        ctx.beginPath(); ctx.arc(x, y2px(Math.max(lo, e.mgdl)), 2, 0, 7); ctx.fill();
+      }
+      // dernier point
+      const le = pts[pts.length - 1];
+      const lx = this.x2px(le.t, w, t0, t1), ly = y2px(Math.max(lo, le.mgdl));
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = cls(le.mgdl) === 'val-low' ? '#ff5d6c' : cls(le.mgdl) === 'val-high' ? '#ffb454' : '#3ddc84';
+      ctx.lineWidth = 2.5; ctx.stroke();
+    }
+
+    // curseur
+    if (hover) {
+      const e = CORE.findNearest(pts, hover.t);
+      if (e) {
+        const x = this.x2px(e.t, w, t0, t1), y = y2px(Math.max(lo, e.mgdl));
+        ctx.strokeStyle = '#ffffff66'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, p.t); ctx.lineTo(x, h - p.b); ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+        const tip = $('tooltip');
+        const prev = CORE.findNearest(pts.filter(q => q.t < e.t), e.t - 1);
+        const d = prev ? ((e.mgdl - prev.mgdl > 0 ? '+' : '') + disp(e.mgdl - prev.mgdl)) : '';
+        tip.innerHTML = '<b>' + fmt(e.t) + '</b> — <b>' + disp(e.mgdl) + ' ' + unitLbl() +
+          '</b>' + (d ? ' <span style="color:#8b93b8">(' + d + ')</span>' : '');
+        tip.style.display = 'block';
+        const tw = tip.offsetWidth;
+        tip.style.left = Math.min(Math.max(x - tw / 2, 4), w - tw - 4) + 'px';
+        tip.style.top = Math.max(y - 52, 4) + 'px';
+      }
+    }
+  },
+  pick(ev) {
+    const r = this.canvas.getBoundingClientRect();
+    const x = ev.clientX - r.left;
+    const g = this._geom; if (!g) return;
+    const t = g.t0 + (x - this.pad.l) / (g.w - this.pad.l - this.pad.r) * (g.t1 - g.t0);
+    hover = { t: Math.max(g.t0, Math.min(g.t1, t)) };
+    this.draw();
+  },
+};
+
+/* ---------------- réglages ---------------- */
+function openSettings() {
+  $('setSource').value = settings.source;
+  $('setNsUrl').value = settings.nsUrl;
+  $('setNsToken').value = settings.nsToken;
+  $('setUnit').value = settings.unit;
+  $('setHours').value = String(settings.hours);
+  $('setLow').value = settings.low;
+  $('setHigh').value = settings.high;
+  toggleSourceFields();
+  $('settings').classList.add('show');
+}
+function toggleSourceFields() {
+  const s = $('setSource').value;
+  $('nsFields').style.display = s === 'nightscout' ? 'block' : 'none';
+  $('bleFields').style.display = s === 'ble' ? 'block' : 'none';
+}
+
+/* ---------------- sauvegarde / restauration (usage local iPhone) ---------------- */
+function doExport() {
+  const payload = {
+    app: 'glycemie', version: 1, exported: new Date().toISOString(),
+    settings: settings, entries: entries,
+  };
+  const json = JSON.stringify(payload);
+  const area = $('exportArea');
+  area.value = json;
+  area.style.display = 'block';
+  $('btnCopyExport').style.display = 'block';
+  // Téléchargement (Safari iOS propose « Télécharger » dans Fichiers)
+  try {
+    const blob = new Blob([json], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'glycemie-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { /* le bouton Copier reste la solution de secours */ }
+}
+function doImport(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || data.app !== 'glycemie' || !Array.isArray(data.entries)) {
+        throw new Error('fichier de sauvegarde non reconnu');
+      }
+      settings = Object.assign({}, DEFAULTS, data.settings || {});
+      entries = data.entries.filter(e => e && e.mgdl > 0 && e.t > 0);
+      save('glyco.settings', settings);
+      save('glyco.entries', entries);
+      chartHours = settings.hours;
+      startSource();
+      render();
+      $('settings').classList.remove('show');
+    } catch (err) { alert('Import impossible : ' + err.message); }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------------- init ---------------- */
+$('btnSettings').addEventListener('click', openSettings);
+$('btnClose').addEventListener('click', () => $('settings').classList.remove('show'));
+$('btnSave').addEventListener('click', () => { saveSettings(); $('settings').classList.remove('show'); });
+$('setSource').addEventListener('change', toggleSourceFields);
+$('btnBle').addEventListener('click', connectBle);
+$('btnClear').addEventListener('click', () => {
+  entries = []; save('glyco.entries', entries); render();
+});
+$('btnExport').addEventListener('click', doExport);
+$('btnCopyExport').addEventListener('click', () => {
+  const area = $('exportArea');
+  area.select();
+  try { document.execCommand('copy'); area.blur(); alert('Sauvegarde copiée — collez-la dans un fichier .json dans Fichiers.'); }
+  catch (e) { alert('Copie impossible : sélectionnez le texte et copiez-le manuellement.'); }
+});
+$('btnImport').addEventListener('click', () => $('fileImport').click());
+$('fileImport').addEventListener('change', e => {
+  if (e.target.files && e.target.files[0]) doImport(e.target.files[0]);
+  e.target.value = '';
+});
+$('ranges').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  chartHours = +b.dataset.h;
+  document.querySelectorAll('#ranges button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && settings.source === 'nightscout') pollNightscout();
+});
+
+chart.init();
+startSource();
+render();
+</script>
+</body>
+</html>
